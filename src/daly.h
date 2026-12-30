@@ -7,6 +7,27 @@ https://github.com/softwarecrash/DALY2MQTT
 #ifndef DALY_BMS_UART_H
 #define DALY_BMS_UART_H
 
+// Serial link to the BMS. If RX is GPIO13 (D1 mini), the bytes are received by the hardware UART0, swapped to GPIO13,
+// because SoftwareSerial loses bytes while WiFi is busy. Sending always uses SoftwareSerial, so the wiring stays the
+// same. UART0 is then no longer available for the debug output on USB, WebSerial still works.
+class BmsPort
+{
+public:
+    void begin(int rx, int tx);
+    void end();
+    int available();
+    int read();
+    size_t readBytes(uint8_t *buf, size_t len);
+    size_t write(const uint8_t *buf, size_t len);
+    void flush(); // drop everything received so far, like SoftwareSerial::flush()
+    void setTimeout(unsigned long ms);
+    bool hardwareRx() const { return hw; }
+
+private:
+    SoftwareSerial sw;
+    bool hw = false;
+};
+
 #define XFER_BUFFER_LENGTH 13
 #define MIN_NUMBER_CELLS 1
 #define MAX_NUMBER_CELLS 48
@@ -331,7 +352,7 @@ private:
      * @brief Serial interface used for communication
      * @details This is set in the constructor
      */
-    SoftwareSerial *my_serialIntf;
+    BmsPort *my_serialIntf;
 
     /**
      * @brief Buffer used to transmit data to the BMS

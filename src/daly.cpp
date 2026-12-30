@@ -3,8 +3,57 @@ DALY2MQTT Project
 https://github.com/softwarecrash/DALY2MQTT
 */
 #include "daly.h"
-SoftwareSerial myPort;
+BmsPort myPort;
 extern void writeLog(const char* format, ...);
+
+void BmsPort::begin(int rx, int tx)
+{
+    hw = (rx == 13);
+    if (hw)
+    {
+        Serial.end();
+        Serial.setRxBufferSize(256);
+        Serial.begin(9600, SERIAL_8N1, SERIAL_RX_ONLY); // no TX: after the swap it would be GPIO15, the wakeup pin
+        Serial.swap();                                  // RX GPIO3 -> GPIO13
+        sw.begin(9600, SWSERIAL_8N1, -1, tx, false);    // send only
+    }
+    else
+    {
+        sw.begin(9600, SWSERIAL_8N1, rx, tx, false);
+    }
+}
+
+void BmsPort::end()
+{
+    sw.end();
+    if (hw)
+        Serial.end();
+}
+
+int BmsPort::available() { return hw ? Serial.available() : sw.available(); }
+int BmsPort::read() { return hw ? Serial.read() : sw.read(); }
+size_t BmsPort::readBytes(uint8_t *buf, size_t len) { return hw ? Serial.readBytes(buf, len) : sw.readBytes(buf, len); }
+size_t BmsPort::write(const uint8_t *buf, size_t len) { return sw.write(buf, len); }
+
+void BmsPort::setTimeout(unsigned long ms)
+{
+    Serial.setTimeout(ms);
+    sw.setTimeout(ms);
+}
+
+void BmsPort::flush()
+{
+    if (hw)
+    {
+        while (Serial.available() > 0)
+            Serial.read();
+    }
+    else
+    {
+        sw.flush();
+    }
+}
+
 //----------------------------------------------------------------------
 // Public Functions
 //----------------------------------------------------------------------
@@ -27,7 +76,8 @@ bool DalyBms::Init()
     }
 
     // Initialize the serial link to 9600 baud with 8 data bits and no parity bits, per the Daly BMS spec
-    this->my_serialIntf->begin(9600, SWSERIAL_8N1, soft_rx, soft_tx, false);
+    this->my_serialIntf->begin(soft_rx, soft_tx);
+    writeLog("<BMS > Receiving via %s", this->my_serialIntf->hardwareRx() ? "hardware UART (GPIO13)" : "SoftwareSerial");
     this->my_serialIntf->setTimeout(BMS_READ_TIMEOUT_MS);
 
     memset(this->my_txBuffer, 0x00, XFER_BUFFER_LENGTH);
